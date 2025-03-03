@@ -1,0 +1,439 @@
+body {
+    font-family: 'Roboto';
+    transition: background 0.3s ease-in-out;
+    background: radial-gradient(circle, rgba(0, 0, 0, 0.8) 10%, rgba(0, 0, 0, 1) 70%);
+    overflow-x: hidden;
+    position: relative;
+    padding-top: 80px; 
+    padding-bottom: 50px; 
+  }
+  
+  /* Glassmorphism container */
+  .glass-container {
+    width: 90%;
+      max-width: 1000px;
+      margin: 50px auto;
+      padding: 30px;
+      border-radius: 15px;
+      background: rgba(255, 255, 255, 0.1);
+      box-shadow: 0 4px 10px rgba(255, 255, 255, 0.2);
+      backdrop-filter: blur(15px);
+  }
+
+
+  .cta-button {
+    display: inline-block;
+    margin-bottom: 20px; /* Adds space below the button */
+    padding: 12px 24px;
+    font-size: 18px;
+    font-weight: bold;
+    color: white;
+    background: #0066ff;
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: 0.3s;
+    box-shadow: 0 0 10px rgba(0, 255, 255, 0.5);
+  }
+  
+  .cta-button:hover {
+    background: #00cccc;
+    box-shadow: 0 0 15px rgba(0, 255, 255, 0.8);
+  }
+  #map {
+      margin-top: 30px; /* Creates space between the button and map */
+      width: 100%;
+      height: 500px;
+      border-radius: 10px;
+      box-shadow: 0 0 10px rgba(0, 255, 255, 0.5);
+  }
+  
+  /* ======= Modern Glassmorphism Header ======= */
+  .header {
+    position: fixed;
+    top: 0;
+    width: 100%;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 15px 50px;
+    background: rgba(20, 20, 20, 0.4); /* Glass effect */
+    backdrop-filter: blur(12px);
+    box-shadow: 0 4px 15px rgba(0, 255, 255, 0.3);
+    z-index: 1000;
+    transition: all 0.3s ease-in-out;
+    /* height:; */
+  }
+  
+  #photo1 {
+    height: 64px;
+  }
+  
+  /* Header Glow on Scroll */
+  .header.scrolled {
+    background: rgba(10, 10, 10, 0.8);
+    box-shadow: 0 0 20px rgba(0, 255, 255, 0.7);
+  }
+  
+  /* Title Animation */
+  .header-title {
+    font-size: 24px;
+    font-weight: bold;
+    color: #00ffff;
+    text-shadow: 0 0 15px rgba(0, 255, 255, 0.9);
+    transition: transform 0.3s ease-in-out;
+  }
+  
+  .header-title:hover {
+    transform: scale(1.1);
+  }
+  
+  /* Navigation Links */
+  .nav-links {
+    display: flex;
+    gap: 20px;
+  }
+  
+  .nav-links a {
+    color: white;
+    font-size: 18px;
+    text-decoration: none;
+    padding: 10px 15px;
+    border-radius: 5px;
+    transition: 0.3s ease-in-out;
+  }
+  
+  .nav-links a:hover {
+    background: rgba(0, 255, 255, 0.2);
+    box-shadow: 0 0 10px rgba(0, 255, 255, 0.5);
+    text-shadow: 0 0 15px #00ffff;
+  }
+  
+  /* Responsive Mobile Menu */
+  .menu-btn {
+    display: none;
+    font-size: 24px;
+    background: none;
+    border: none;
+    color: white;
+    cursor: pointer;
+  }
+  
+  /* Mobile Navigation */
+  @media (max-width: 768px) {
+    .nav-links {
+        display: none;
+        flex-direction: column;
+        position: absolute;
+        top: 60px;
+        right: 0;
+        background: rgba(20, 20, 20, 0.9);
+        width: 200px;
+        padding: 15px;
+        border-radius: 10px;
+        box-shadow: 0 4px 10px rgba(0, 255, 255, 0.3);
+    }
+  
+    .nav-links.active {
+        display: flex;
+    }
+  
+    .menu-btn {
+        display: block;
+    }
+  }
+  
+  /* Fix Animated Background */
+  canvas {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100vw;
+    height: 100vh;
+    z-index: -1; /* Moves it behind everything */
+  }
+  .glass-container, #map {
+    position:relative;
+    z-index: 1; /* Ensures these are above the background */
+  }
+  /* Transparent Footer */
+  .footer {
+    position: fixed;
+    bottom: 0;
+    width: 100%;
+    text-align: center;
+    padding: 10px;
+    background: rgba(20, 20, 20, 0.6); /* Semi-transparent */
+    backdrop-filter: blur(8px); /* Glass effect */
+    color: white;
+    font-size: 14px;
+    text-shadow: 0 0 5px rgba(0, 255, 255, 0.8);
+    box-shadow: 0 -2px 10px rgba(0, 255, 255, 0.2); /* Subtle glow */
+    z-index: 10;
+  }
+  #torch-effect {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100vw;
+    height: 100vh;
+    background: radial-gradient(circle, rgba(255, 255, 255, 0.2) 10%, rgba(0, 0, 0, 0.95) 50%);
+    pointer-events: none;
+    mix-blend-mode: lighten;
+    transition: background 0.2s ease-out;
+    z-index: 2; /* Keep it behind clickable elements */
+  }
+  /* Glowing Text Animation */
+  @keyframes glow {
+    0% {
+        text-shadow: 0 0 5px #0ff, 0 0 10px #0ff, 0 0 20px rgba(0, 255, 255, 0.8);
+    }
+    100% {
+        text-shadow: 0 0 10px #00ffff, 0 0 20px #00ffff, 0 0 30px rgba(0, 255, 255, 1);
+    }
+  }
+  /* Loader Container */
+  #loader {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+    background: rgba(0, 0, 0, 0.5); /* Optional semi-transparent background */
+    z-index: 1000;
+  }
+  /* From Uiverse.io by mrpumps31232 */ 
+  .loading-wave {
+    width: 300px;
+    height: 100px;
+    display: flex;
+    justify-content: center;
+    align-items: flex-end;
+  }
+  
+  .loading-bar {
+    width: 20px;
+    height: 10px;
+    margin: 0 5px;
+    background-color: #3498db;
+    border-radius: 5px;
+    animation: loading-wave-animation 1s ease-in-out infinite;
+  }
+  
+  .loading-bar:nth-child(2) {
+    animation-delay: 0.1s;
+  }
+  
+  .loading-bar:nth-child(3) {
+    animation-delay: 0.2s;
+  }
+  
+  .loading-bar:nth-child(4) {
+    animation-delay: 0.3s;
+  }
+  
+  @keyframes loading-wave-animation {
+    0% {
+      height: 10px;
+    }
+  
+    50% {
+      height: 50px;
+    }
+  
+    100% {
+      height: 10px;
+    }
+  }
+  
+  /* Animations */
+  @keyframes arrows42 {
+    from {
+      transform: rotate(45deg);
+    }
+  
+    to {
+      transform: rotate(405deg);
+    }
+  }
+  
+  @keyframes ringRotate42 {
+    from {
+      transform: rotate(0);
+    }
+  
+    to {
+      transform: rotate(720deg);
+    }
+  }
+  
+  @keyframes ringStroke42 {
+    from,
+      to {
+      stroke-dashoffset: 452;
+      transform: rotate(-45deg);
+    }
+  
+    50% {
+      stroke-dashoffset: 169.5;
+      transform: rotate(-180deg);
+    }
+  }
+  
+  @keyframes tick42 {
+    from,
+      3%,
+      47%,
+      to {
+      stroke-dashoffset: -12;
+    }
+  
+    14%,
+      36% {
+      stroke-dashoffset: 0;
+    }
+  }
+  
+  /* Glowing Text */
+  #loader p {
+    margin-top: 12px;
+    font-size: 16px;
+    font-weight: bold;
+    color: #0c0707; /* Matches the loader */
+    
+  }
+  
+  /* Spinning Animation */
+  @keyframes spin {
+    0% { transform: rotate(0deg); }
+    100% { transform: rotate(360deg); }
+  }
+  
+  /* Glowing Effect */
+  @keyframes glow {
+    0% { box-shadow: 0 0 8px rgba(130, 131, 131, 0.5); }
+    100% { box-shadow: 0 0 16px rgb(177, 177, 177); }
+  }
+  /* From Uiverse.io by bhaveshxrawat */ 
+  .card {
+    width: auto;
+    height: auto; /* Allow height to expand based on content */
+    background: #07182E;
+    position: relative;
+    display: flex;
+    flex-direction: column; /* Stack items vertically */
+    align-items: center; /* Center-align content */
+    padding: 20px; /* Add padding for better spacing */
+    border-radius: 20px;
+    overflow: hidden;
+  }
+  
+  .card h2 {
+    z-index: 1;
+    color: white;
+    font-size: 2em;
+    text-align: center;
+    margin-bottom: 10px; /* Add spacing below the heading */
+  }
+  
+  .card p,h3 {
+    z-index: 1;
+    color: white;
+    text-align: center;
+    font-size: 1rem;
+    padding: 0 15px; /* Prevent text from touching edges */
+  }
+  
+  .card::before {
+    content: '';
+    position: absolute;
+    width: 800px;
+    background-image: linear-gradient(180deg, rgb(0, 183, 255), rgb(255, 48, 255));
+    height: 300%;
+    animation: rotBGimg 3s linear infinite;
+    transition: all 0.2s linear;
+  }
+  
+  @keyframes rotBGimg {
+    from {
+      transform: rotate(0deg);
+    }
+  
+    to {
+      transform: rotate(360deg);
+    }
+  }
+  
+  .card::after {
+    content: '';
+    position: absolute;
+    background: #07182E;
+    ;
+    inset: 5px;
+    border-radius: 15px;
+  }  
+   .card:hover:before {
+    background-image: linear-gradient(180deg, rgb(81, 255, 0), purple);
+    animation: rotBGimg 3.5s linear infinite;
+  } 
+  
+  input, textarea {
+    background: rgba(255, 255, 255, 0.05); /* Subtle glass-like background */
+    color: #00ffff; /* Matches the neon theme */
+    border: 1px solid rgba(0, 255, 255, 0.3); /* Slight neon glow */
+    padding: 12px;
+    width: 100%;
+    border-radius: 8px;
+    font-size: 16px;
+    transition: 0.3s ease-in-out;
+  }
+  
+  input::placeholder, textarea::placeholder {
+    color: rgba(0, 255, 255, 0.5); /* Matches the theme but slightly faded */
+  }
+  
+  input:focus, textarea:focus {
+    outline: none;
+    border-color: #00ffff;
+    box-shadow: 0 0 15px rgba(0, 255, 255, 0.7);
+  }
+  form {
+    background: rgba(255, 255, 255, 0.1); /* Light glass effect */
+    border-radius: 10px;
+    backdrop-filter: blur(8px); /* Smooth glass blur */
+    box-shadow: 0 0 10px rgba(0, 255, 255, 0.2); /* Subtle neon glow */
+    position: relative; 
+      z-index: 2; /* Keeps it above backgrounds */
+      padding: 20px;
+      width: 100%;
+      max-width: 600px; /* Adjust based on design */
+      margin: 20px auto; /* Centers the form */
+  }
+  .input-container {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    margin-top: 10px;
+  }
+  
+  .input-box {
+    width: 80%;
+    padding: 10px;
+    font-size: 1rem;
+    border: 2px solid #00ffff;
+    border-radius: 5px;
+    background: #111;
+    color: #fff;
+    text-align: center;
+    outline: none;
+  }
+  
+  .input-box::placeholder {
+    color: rgba(255, 255, 255, 0.6);
+  }

@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🚀 Contact Us | Disaster Escape Route Finder</title>
+    <link href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+    
+</head>
+<body class="bg-gray-900 text-white">
+
+    <!-- 3D Animated Background -->
+    <canvas id="bgCanvas"></canvas>
+
+    <!-- Header -->
+    <header class="header">
+        <h1 class="header-title">🚀 Disaster Escape Route Finder</h1>
+        <nav class="nav-links">
+            <a href="about.html">Home</a>
+            <a href="index.html">Find Route</a>
+            <a href="contact.html">Contact</a>
+        </nav>
+        <!-- Hamburger Menu (For Mobile) -->
+    <button class="menu-btn" onclick="toggleMenu()">☰</button>
+    </header>
+
+    <!-- Floating Contact Form -->
+    <div class="glass-container">
+        <header class="text-center">
+            <h1 class="text-5xl font-bold text-neon">📩 Contact Us</h1>
+            <p class="text-lg mt-2 text-gray-300">We'd love to hear from you!</p>
+        </header>
+
+        <div class="card">
+            <h2>🌍 Get in Touch</h2>
+            <p>Have questions, feedback, or want to collaborate? Reach out to us!</p>
+            
+            <form id="contactForm" class="mt-5">
+                <div class="mb-4">
+                    <label class="block text-white">Your Name</label>
+                    <input type="text" id="name" class="w-full p-3 rounded bg-gray-800 text-white border border-gray-600 focus:ring focus:ring-blue-500" required>
+                </div>
+
+                <div class="mb-4">
+                    <label class="block text-white">Email Address</label>
+                    <input type="email" id="email" class="w-full p-3 rounded bg-gray-800 text-white border border-gray-600 focus:ring focus:ring-blue-500" required>
+                </div>
+
+                <div class="mb-4">
+                    <label class="block text-white">Message</label>
+                    <textarea id="message" class="w-full p-3 rounded bg-gray-800 text-white border border-gray-600 focus:ring focus:ring-blue-500" rows="4" required></textarea>
+                </div>
+
+                <button type="submit" class="cta-button">Send Message</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Success Message (Hidden by Default) -->
+    <div id="successMessage" class="hidden fixed top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 bg-green-600 text-white p-4 rounded-lg shadow-lg">
+        ✅ Message Sent Successfully!
+    </div>
+
+    <!-- JS Libraries -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    
+    <!-- External JS -->
+    <script src="script/contact.js"></script>
+    <script>
+        document.addEventListener("DOMContentLoaded", () => {
+        // Create the torch effect if it doesn't exist
+        let torch = document.createElement("div");
+        torch.id = "torch-effect";
+        document.body.appendChild(torch);
+    
+        document.addEventListener("mousemove", (e) => {
+            torch.style.background = `radial-gradient(circle at ${e.clientX}px ${e.clientY}px, 
+                rgba(255, 255, 255, 0.3) 10%, rgba(0, 0, 0, 0.9) 50%)`;
+        });
+    });
+    </script>
+    <!-- Footer -->
+    <footer class="footer">
+        <p>🚀 Disaster Escape Route Finder | Hackathon Project 2025</p>
+    </footer>
+
+</body>
+</html>

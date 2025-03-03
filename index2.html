@@ -1,0 +1,407 @@
+index.htnl
+
+**************************************
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Wildfire Safe Route</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@700&family=Press+Start+2P&display=swap');
+
+        body {
+            font-family: sans-serif;
+            margin: 0;
+            overflow-y: auto; 
+            background: linear-gradient(to bottom, #1a1a1a, #000000); /* Dark background */
+            color: white;
+        }
+        
+        
+        #header {
+            background: rgba(255, 255, 255, 0.1); /* Semi-transparent */
+            backdrop-filter: blur(10px); /* Glass effect */
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.2);
+            text-align: center;
+            padding: 15px;
+            border-radius: 10px;
+            margin: 10px auto;
+            width: 90%;
+            cursor: none;
+        }
+        header h1 {
+            font-size: 2.5rem;
+            font-weight: bold;
+            text-align: center;
+            color: white;
+            text-transform: uppercase;
+            background: linear-gradient(90deg, #ff0080, #ff6600);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            text-shadow: 4px 4px 10px rgba(255, 0, 150, 0.8), 2px 2px 5px rgba(255, 100, 0, 0.8);
+            padding: 20px;
+            border: 3px solid rgba(255, 0, 150, 0.8);
+            border-radius: 12px;
+            display: inline-block;
+            animation: glow 1.5s infinite alternate;
+        }   
+        h1 {
+            font-size: 3rem;
+            font-weight: bold;
+            text-align: center;
+            font-family: 'Orbitron', sans-serif;
+            text-transform: uppercase;
+            background: linear-gradient(90deg, #ffffff, #00ffff); /* White to Cyan */
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            text-shadow: 4px 4px 10px rgba(0, 0, 0, 0.8), 2px 2px 5px rgba(0, 0, 0, 0.5);
+            padding: 20px;
+            border: 4px solid rgba(255, 255, 255, 0.8); /* White border */
+            border-radius: 16px;
+            display: inline-block;
+            animation: glow 1.5s infinite alternate;
+        }
+        
+        @keyframes glow {
+            0% { text-shadow: 4px 4px 15px rgba(0, 0, 0, 1), 2px 2px 10px rgba(0, 0, 0, 0.8); }
+            100% { text-shadow: 6px 6px 20px rgba(0, 0, 0, 1), 3px 3px 15px rgba(0, 0, 0, 1); }
+        }
+        
+
+        #map-container {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            margin: 20px auto;
+            padding: 20px;
+            background: rgba(255, 255, 255, 0.1); /* Glass effect */
+            backdrop-filter: blur(10px);
+            border-radius: 15px;
+            box-shadow: 0 4px 10px rgba(255, 255, 255, 0.2);
+            width: 850px; /* Adjust to fit your design */
+            position: relative;
+        }
+        
+        #map {
+            margin-top: 30px; /* Creates space between the button and map */
+             width: 800%;
+             height: 500px;
+            border-radius: 10px;
+            box-shadow: 0 0 10px rgba(0, 255, 255, 0.5);
+            display: block;
+        }
+        #map-container:hover {
+            box-shadow: 0 8px 20px rgba(255, 255, 255, 0.3);
+            transform: scale(1.02);
+            transition: all 0.3s ease-in-out;
+            height: 550px;
+            width: 950px;
+        }
+        #map-container, #map {
+            transition: all 0.3s ease-in-out;
+        }
+        #findRouteBtn {
+            display: block;
+            margin: 20px auto; /* Center horizontally */
+            padding: 12px 24px;
+            font-size: 18px;
+            background: linear-gradient(90deg, #ff0080, #ff6600);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: 0.3s;
+            text-align: center;
+            width: auto;  /* Don't stretch */
+        }
+        
+        #findRouteBtn:hover {
+            background: linear-gradient(90deg, #ff6600, #ff0080);
+            transform: scale(1.05);
+        }
+        
+        #buttonContainer {
+            #buttonContainer {
+                display: flex;  /* Flex to align items */
+                flex-direction: column;  /* Stack button + loader vertically */
+                align-items: center;  /* Center horizontally */
+                justify-content: center; /* Keep content centered */
+                margin-top: 20px;  /* Space between map and button */
+                width: 100%;
+            }
+            
+        }
+        
+        
+
+        #loading {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            display: none; /* Hidden initially */
+            z-index: 1000; /* Above the map */
+            color: white; /* Loading text color */
+        }
+        #sosContainer {
+            display: flex;
+            justify-content: center;
+            margin-top: 20px;
+        }
+        
+        #sosButton {
+            padding: 12px 24px;
+            font-size: 18px;
+            font-weight: bold;
+            background: red;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: 0.3s;
+        }
+        
+        #sosButton:hover {
+            background: darkred;
+            transform: scale(1.05);
+        }
+        
+        #footer {
+            text-align: center;
+            padding: 15px;
+            position: relative; /* Change from 'fixed' to 'relative' */
+            width: 100%;
+            background-color: rgba(0, 0, 0, 0.5);
+            margin-top: 20px; /* Adds space between the map and footer */
+        }
+        
+
+        /* Vibrant Dark Animation (CSS) */
+        .background-animation {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: -1; /* Behind other content */
+            background: linear-gradient(45deg, #4568DC, #B06AB3, #DD2A7B, #FF5100, #FF0080, #EF00AA);
+            background-size: 600% 600%;
+            animation: gradientRotate 30s ease infinite;
+        }
+
+        @keyframes gradientRotate {
+            0% {
+                background-position: 0% 50%;
+            }
+            50% {
+                background-position: 100% 50%;
+            }
+            100% {
+                background-position: 0% 50%;
+            }
+        }
+
+        #animation-container {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 0;  /* Animation behind everything */
+        }
+
+        .background-animation {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: -1; /* Behind other content / / Corrected Z-index */
+            background: linear-gradient(45deg, #4568DC, #B06AB3, #DD2A7B, #FF5100, #FF0080, #EF00AA);
+            background-size: 600% 600%;
+            animation: gradientRotate 30s ease infinite;
+        }
+        @keyframes gradientRotate {
+            0% {
+                background-position: 0% 50%;
+            }
+            50% {
+                background-position: 100% 50%;
+            }
+            100% {
+                background-position: 0% 50%;
+            }
+        }
+        #content-container {
+            position: relative; /* Needed for map positioning */
+            z-index: 1;      /* Content above animation */
+        }
+
+        #header, #footer {
+            text-align: center;
+            padding: 20px;
+        }
+    
+        
+       
+        /* Stylish animated loading indicator */
+        .loader {
+        width: 48px;
+        height: 48px;
+        display: block;
+        margin: 20px auto;
+        box-sizing: border-box;
+        position: relative;
+        }
+
+        .loader::after {
+        content: '';
+        width: 48px;
+        height: 48px;
+        left: 0;
+        bottom: 0;
+        position: absolute;
+        border-radius: 50% 50% 0;
+        border: 15px solid red;
+        transform: rotate(45deg) translate(0, 0);
+        box-sizing: border-box;
+        animation: animMarker 0.4s ease-in-out infinite alternate;
+        }
+
+        .loader::before {
+        content: '';
+        box-sizing: border-box;
+        position: absolute;
+        left: 0;
+        right: 0;
+        margin: auto;
+        top: 150%;
+        width: 24px;
+        height: 4px;
+        border-radius: 50%;
+        background: rgba(0, 0, 0, 0.2);
+        animation: animShadow 0.4s ease-in-out infinite alternate;
+        }
+
+        @keyframes animMarker {
+        0% {
+            transform: rotate(45deg) translate(5px, 5px);
+        }
+        100% {
+            transform: rotate(45deg) translate(-5px, -5px);
+        }
+        }
+
+        @keyframes animShadow {
+        0% {
+            transform: scale(0.5);
+        }
+        100% {
+            transform: scale(1);
+        }
+        }
+
+        
+    </style>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+</head>
+<div id="animation-container">
+    <div class="background-animation"></div>
+</div>
+
+<div id="content-container">  <div id="header">
+        <h1>Wildfire Safe Route Finder</h1>
+    </div>
+    <div id="buttonContainer">
+        <button id="findRouteBtn">Find Safe Route</button>
+        <div id="loading" class="loader" style="display: none;"></div>
+    </div>
+    <div id="map-container">
+        <div id="map"></div>
+    </div>
+    <div id="sosContainer">
+        <button id="sosButton">🚨 Send SOS Alert</button>
+    </div>
+    
+    <div id="footer">
+        &copy; Hackathon 2k25
+    </div>
+
+    
+</div>
+
+    <script>
+        const map = L.map('map').setView([37.77, -122.43], 10);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+}).addTo(map);
+
+let userMarker, wildfireMarker, safeDestMarker, routePolyline;
+const loadingDiv = document.getElementById('loading');
+const findRouteBtn = document.getElementById('findRouteBtn');
+
+function updateMap(data) {
+    if (userMarker) map.removeLayer(userMarker);
+    if (wildfireMarker) map.removeLayer(wildfireMarker);
+    if (safeDestMarker) map.removeLayer(safeDestMarker);
+    if (routePolyline) map.removeLayer(routePolyline);
+
+    userMarker = L.marker(data.user_location).addTo(map).bindPopup("Your Location");
+    wildfireMarker = L.marker(data.wildfire).addTo(map).bindPopup("Wildfire");
+    safeDestMarker = L.marker(data.safe_destination).addTo(map).bindPopup("Safe Destination");
+
+    routePolyline = L.polyline(data.route, { color: 'blue' }).addTo(map);
+    map.fitBounds(routePolyline.getBounds());
+}
+
+function showLoading() {
+    loadingDiv.style.display = "block";
+}
+
+function hideLoading() {
+    loadingDiv.style.display = "none";
+}
+
+// Handle Find Route Button Click
+findRouteBtn.addEventListener("click", () => {
+    showLoading();
+
+    navigator.geolocation.getCurrentPosition(
+        (position) => {
+            const userLocation = {
+                lat: position.coords.latitude,
+                lon: position.coords.longitude
+            };
+
+            map.setView([userLocation.lat, userLocation.lon], 12);
+
+            fetch('/safe-route', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(userLocation)
+            })
+            .then(response => response.json())
+            .then(data => {
+                hideLoading();
+                updateMap(data);
+            })
+            .catch(error => {
+                console.error('Error:', error);
+                hideLoading();
+            });
+        },
+        (error) => {
+            console.error("Error getting location:", error);
+            hideLoading();
+        }
+    );
+});
+
+       
+    
+        
+    
+    </script>
+    
+</body>
+</html>

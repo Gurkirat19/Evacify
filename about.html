@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🚀 Disaster Escape Route Finder</title>
+    <link href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css" />
+</head>
+<body class="bg-gray-900 text-white">
+
+</div>
+
+    <!-- 3D Animated Background -->
+    <canvas id="bgCanvas"></canvas>
+ <!-- Header -->
+ <header class="header">
+    <h1 class="header-title">🚀 Disaster Escape Route Finder</h1>
+    <nav class="nav-links">
+        <a href="about.html">Home</a>
+        <a href="index.html">Find Route</a>
+        <a href="contact.html">Contact</a>
+    </nav>
+    <!-- Hamburger Menu (For Mobile) -->
+    <button class="menu-btn" onclick="toggleMenu()">☰</button>
+</header>
+    <!-- Floating UI Panel -->
+    <div class="glass-container">
+        <header class="text-center">
+            <h1 class="text-5xl font-bold text-neon">🚨 Disaster Escape Route Finder</h1>
+            <p class="text-lg mt-2 text-gray-300">Find the safest escape route in real-time.</p>
+            <form>
+                <input type="text" id="startLocation" placeholder="Enter start location">
+                <input type="text" id="endLocation" placeholder="Enter destination">
+                <button id="findRoute" class="cta-button">Find My Escape Route</button>
+            </form>
+            
+        </header>
+        <div class="card">
+            <h2 class="about-us-heading">Who are we?</h2>
+           <p class="about-us-paragraph">We are a team committed to public safety and disaster preparedness. Our goal is to help people find the safest escape routes in real-time during emergencies, ensuring a quick and secure evacuation.
+
+            Using real-time mapping, emergency alerts, and up-to-date route information, we provide accurate and reliable escape route guidance for situations like earthquakes, floods, wildfires, and other disasters.
+            
+            Whether you’re at home, work, or traveling, our platform helps you navigate to safety with confidence when every second counts.</p>
+            
+            <h3>🚨 Your Safety, Our Priority.</h3>
+        </div>
+    </div>
+<!-- Loader (Initially Hidden) -->
+<div id="loader">
+    <div class="ring"></div>
+    <p>Calculating Optimal Escape Route...</p>
+</div>
+
+    <!-- JS Libraries -->
+    <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="script.js"></script>
+    <script>
+        document.addEventListener("DOMContentLoaded", () => {
+        // Create the torch effect if it doesn't exist
+        let torch = document.createElement("div");
+        torch.id = "torch-effect";
+        document.body.appendChild(torch);
+    
+        document.addEventListener("mousemove", (e) => {
+            torch.style.background = `radial-gradient(circle at ${e.clientX}px ${e.clientY}px, 
+                rgba(255, 255, 255, 0.3) 10%, rgba(0, 0, 0, 0.9) 50%)`;
+        });
+    });
+    </script>
+<!-- Footer -->
+<footer class="footer">
+    <p>🚀 Disaster Escape Route Finder | Hackathon Project 2025</p>
+</footer>
+
+</body>
+</html>
