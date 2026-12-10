@@ -14,8 +14,8 @@ HTML/CSS/JavaScript
 
 ## How it works
 
-1. You set your location (map click, device geolocation, or coordinates),
-   the hazard location, and a danger radius.
+1. You set your location (map click, one-time device geolocation, live
+   tracking, or coordinates), the hazard location, and a danger radius.
 2. The Flask backend generates candidate safe destinations: points in
    12 compass directions at 3 km, 5 km, and 8 km from the hazard centre
    (spherical destination-point math), ordered starting with the direction
@@ -43,6 +43,24 @@ Maps location link.
 **Emergency contacts** (name + phone) are stored **only in your browser's
 localStorage** — there is no account and no backend storage of personal
 data. Tap a contact to call them or SMS them your location.
+
+## Live location tracking
+
+**Track live location** uses the browser Geolocation API
+(`watchPosition`, high accuracy): a pulsing live marker with an accuracy
+circle moves on the map, a breadcrumb trail is drawn, and speed / heading /
+last-updated time are shown when the device provides them. **Follow me**
+keeps the map centred on you (dragging the map turns it off); **Stop
+tracking** calls `clearWatch`. While tracking, the latest coordinates feed
+everything else automatically — safe-route requests, nearest-services
+search, SOS share text and contact SMS links — and the nearest-facilities
+list auto-refreshes after you move more than 500 m (throttled to once per
+30 s). Permission-denied / timeout errors are explained in the UI, and the
+one-time "Use my device location" button still works without tracking.
+
+**Privacy:** tracking stays on your device — no account, no location
+history stored anywhere. Coordinates are sent only to this app's own
+backend when you search nearby services or request a route.
 
 ## Emergency services
 
