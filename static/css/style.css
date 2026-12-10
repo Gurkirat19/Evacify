@@ -40,3 +40,12 @@ input[type=text],input[type=tel]{width:100%;padding:9px;margin-top:4px;border-ra
 #contacts{list-style:none;padding:0}
 #contacts li{padding:9px 10px;border:1px solid #334155;border-radius:8px;margin:6px 0;background:#0f172a}
 #contacts a{color:#93c5fd;margin-left:10px}
+
+.tracking{border:1px solid #334155;border-radius:10px;padding:10px 12px;margin:10px 0;background:#0f172a}
+#track-toggle{width:100%;font-weight:600}
+#track-toggle.tracking-on{background:#14532d;border-color:#22c55e}
+.tracking .follow{display:flex;align-items:center;gap:8px;cursor:pointer}
+#track-status{font-size:.9rem;color:#94a3b8;line-height:1.5;margin-top:6px}
+#track-status .live{color:#4ade80;font-weight:600}
+.live-dot{width:16px;height:16px;border-radius:50%;background:#2563eb;border:3px solid #fff;box-shadow:0 0 0 2px rgba(37,99,235,.5);animation:live-pulse 1.6s ease-out infinite}
+@keyframes live-pulse{0%{box-shadow:0 0 0 0 rgba(37,99,235,.55)}100%{box-shadow:0 0 0 14px rgba(37,99,235,0)}}
