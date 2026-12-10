@@ -51,14 +51,23 @@ $('radius_m').addEventListener('input', () => {
   $('radius_val').textContent = $('radius_m').value + ' m'; refreshMarkers();
 });
 
+function geoErrorMsg(err) {
+  if (!err) return 'Could not get device location.';
+  if (err.code === 1) return 'Location permission denied. Allow location access in your browser settings, or click the map / type coordinates instead.';
+  if (err.code === 2) return 'Location unavailable right now (no GPS/network fix). Try again outdoors, or click the map instead.';
+  if (err.code === 3) return 'Location request timed out. Try again, or click the map instead.';
+  return 'Could not get device location.';
+}
+
 $('locate').onclick = () => {
-  if (!navigator.geolocation) { $('result').innerHTML = '<p class="err">Geolocation not supported.</p>'; return; }
+  if (!navigator.geolocation) { $('result').innerHTML = '<p class="err">Geolocation not supported by this browser.</p>'; return; }
   navigator.geolocation.getCurrentPosition(p => {
     $('lat').value = p.coords.latitude.toFixed(6);
     $('lon').value = p.coords.longitude.toFixed(6);
     map.setView([p.coords.latitude, p.coords.longitude], 13);
-    refreshMarkers();
-  }, () => { $('result').innerHTML = '<p class="err">Could not get device location.</p>'; });
+    refreshMarkers(); refreshShareLinks();
+  }, err => { $('result').innerHTML = '<p class="err">' + geoErrorMsg(err) + '</p>'; },
+  {enableHighAccuracy: true, timeout: 15000, maximumAge: 0});
 };
 
 $('find').onclick = async () => {
@@ -119,7 +128,10 @@ async function routeToFacility(s) {
       (d.warning ? '<p class="bad">' + d.warning + '</p>' : '');
   } catch(e) { out.innerHTML = '<p class="err">' + e.message + '</p>'; }
 }
-$('services-btn').onclick = async () => {
+let servicesLoaded = false, servicesInFlight = false, lastServicesFetch = null;
+async function loadServices() {
+  if (servicesInFlight) return;
+  servicesInFlight = true;
   const v = vals(), list = $('services');
   list.innerHTML = '<li>Searching OpenStreetMap…</li>';
   try {
@@ -127,6 +139,8 @@ $('services-btn').onclick = async () => {
       headers:{'Content-Type':'application/json'},
       body: JSON.stringify({lat:v.lat, lon:v.lon})});
     const d = await r.json();
+    servicesLoaded = true;
+    lastServicesFetch = {lat: v.lat, lon: v.lon, at: Date.now()};
     serviceMarkers.forEach(m => m.remove()); serviceMarkers = [];
     if (!d.services.length) { list.innerHTML = '<li>' + (d.message || 'None found.') + '</li>'; return; }
     list.innerHTML = '';
@@ -143,7 +157,9 @@ $('services-btn').onclick = async () => {
       serviceMarkers.push(m);
     });
   } catch(e) { list.innerHTML = '<li>Emergency-services lookup unavailable right now.</li>'; }
-};
+  finally { servicesInFlight = false; }
+}
+$('services-btn').onclick = loadServices;
 
 // --- SOS + sharing + local emergency contacts (browser-only storage) ---
 function locationLink() {
@@ -160,7 +176,10 @@ function refreshShareLinks() {
 $('sos').onclick = () => {
   $('sos-panel').hidden = false;
   refreshShareLinks();
-  if (navigator.geolocation) {
+  if (tracking && lastLivePos) {
+    // Live coordinates are already in the lat/lon inputs — share/route from them.
+    refreshMarkers(); refreshShareLinks(); loadServices();
+  } else if (navigator.geolocation) {
     navigator.geolocation.getCurrentPosition(p => {
       $('lat').value = p.coords.latitude.toFixed(6);
       $('lon').value = p.coords.longitude.toFixed(6);
@@ -207,3 +226,93 @@ $('contact-add').onclick = () => {
   renderContacts();
 };
 renderContacts(); refreshShareLinks();
+
+// --- Live location tracking (watchPosition; stays on device) ---
+// Coordinates are written into the lat/lon inputs, so safe-route,
+// nearest-services, SOS share text and contact SMS links all use the
+// latest live position automatically.
+let tracking = false, watchId = null, lastLivePos = null;
+let liveMarker = null, accuracyCircle = null, trailLine = null, trailPoints = [];
+
+function haversineM(lat1, lon1, lat2, lon2) {
+  const R = 6371000, rad = d => d * Math.PI / 180;
+  const dLat = rad(lat2 - lat1), dLon = rad(lon2 - lon1);
+  const a = Math.sin(dLat / 2) ** 2 +
+    Math.cos(rad(lat1)) * Math.cos(rad(lat2)) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(a));
+}
+function compass(deg) {
+  return ['N','NE','E','SE','S','SW','W','NW'][Math.round(deg / 45) % 8];
+}
+function setTrackUI(on) {
+  const btn = $('track-toggle');
+  btn.textContent = on ? '⏹️ Stop tracking' : '▶️ Track live location';
+  btn.classList.toggle('tracking-on', on);
+  btn.setAttribute('aria-pressed', String(on));
+}
+function onLivePosition(p) {
+  const {latitude: lat, longitude: lon, accuracy, speed, heading} = p.coords;
+  lastLivePos = {lat, lon, at: p.timestamp || Date.now()};
+  $('lat').value = lat.toFixed(6);
+  $('lon').value = lon.toFixed(6);
+  refreshMarkers(); refreshShareLinks(); renderContacts();
+
+  if (!liveMarker) {
+    liveMarker = L.marker([lat, lon], {icon: L.divIcon({
+      className: '', html: '<div class="live-dot"></div>',
+      iconSize: [16, 16], iconAnchor: [8, 8]})}).addTo(map).bindPopup('You (live)');
+    accuracyCircle = L.circle([lat, lon], {color: '#2563eb', weight: 1,
+      fillColor: '#3b82f6', fillOpacity: 0.15}).addTo(map);
+    trailLine = L.polyline([], {color: '#3b82f6', weight: 3, dashArray: '2 6'}).addTo(map);
+  }
+  liveMarker.setLatLng([lat, lon]);
+  accuracyCircle.setLatLng([lat, lon]).setRadius(accuracy || 0);
+
+  const lastTrail = trailPoints[trailPoints.length - 1];
+  if (!lastTrail || haversineM(lastTrail[0], lastTrail[1], lat, lon) > 5) {
+    trailPoints.push([lat, lon]);
+    if (trailPoints.length > 500) trailPoints.shift();
+    trailLine.setLatLngs(trailPoints);
+  }
+  if ($('follow-me').checked) map.panTo([lat, lon]);
+
+  const parts = ['<span class="live">● Live</span>',
+    '±' + Math.round(accuracy || 0) + ' m accuracy'];
+  if (speed != null && isFinite(speed)) parts.push((speed * 3.6).toFixed(1) + ' km/h');
+  if (heading != null && isFinite(heading)) parts.push('heading ' + compass(heading));
+  parts.push('updated ' + new Date(lastLivePos.at).toLocaleTimeString());
+  $('track-status').innerHTML = parts.join(' · ');
+
+  // Auto-refresh nearest facilities after moving >500 m (max once / 30 s).
+  if (servicesLoaded && lastServicesFetch && !servicesInFlight &&
+      Date.now() - lastServicesFetch.at > 30000 &&
+      haversineM(lastServicesFetch.lat, lastServicesFetch.lon, lat, lon) > 500) {
+    loadServices();
+  }
+}
+function onLiveError(err) {
+  $('track-status').innerHTML = '<span style="color:#f87171">' + geoErrorMsg(err) + '</span>' +
+    (err && err.code === 1 ? '' : ' Still tracking — waiting for the next fix…');
+  if (err && err.code === 1) stopTracking(false);
+}
+function startTracking() {
+  if (!navigator.geolocation) {
+    $('track-status').innerHTML = '<span style="color:#f87171">Geolocation not supported by this browser.</span>';
+    return;
+  }
+  trailPoints = [];
+  if (trailLine) trailLine.setLatLngs([]);
+  tracking = true; setTrackUI(true);
+  $('track-status').textContent = 'Waiting for first GPS fix…';
+  watchId = navigator.geolocation.watchPosition(onLivePosition, onLiveError,
+    {enableHighAccuracy: true, timeout: 20000, maximumAge: 0});
+}
+function stopTracking(announce = true) {
+  if (watchId !== null && navigator.geolocation) navigator.geolocation.clearWatch(watchId);
+  watchId = null; tracking = false; setTrackUI(false);
+  if (announce) $('track-status').textContent =
+    'Live tracking stopped. Last known position kept in the fields above.';
+}
+$('track-toggle').onclick = () => tracking ? stopTracking() : startTracking();
+// Dragging the map manually turns follow-me off so it doesn't fight the user.
+map.on('dragstart', () => { if (tracking) $('follow-me').checked = false; });
