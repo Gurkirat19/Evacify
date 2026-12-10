@@ -1,0 +1,42 @@
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#0f172a;color:#e2e8f0}
+header{padding:20px 28px 8px}
+header h1{margin:0;font-size:2rem}
+header p{color:#94a3b8;margin:4px 0 0}
+main{display:grid;grid-template-columns:340px 1fr;gap:16px;padding:16px 28px}
+@media(max-width:820px){main{grid-template-columns:1fr}}
+.panel{background:#1e293b;border:1px solid #334155;border-radius:14px;padding:18px}
+.panel h2{margin-top:0}
+.hint{color:#94a3b8;font-size:.9rem}
+label{display:block;margin:12px 0 4px;font-size:.9rem;color:#cbd5e1}
+input[type=number]{width:100%;padding:9px;margin-top:4px;border-radius:8px;border:1px solid #475569;background:#0f172a;color:#f1f5f9}
+input[type=range]{width:70%;vertical-align:middle}
+button{padding:9px 14px;border-radius:8px;border:1px solid #475569;background:#334155;color:#f1f5f9;cursor:pointer;margin:6px 4px 6px 0}
+button:hover{background:#475569}
+button.active{background:#b45309;border-color:#f59e0b}
+button.primary{width:100%;background:#dc2626;border-color:#ef4444;font-size:1rem;font-weight:600;padding:12px}
+button.primary:hover{background:#b91c1c}
+button:disabled{opacity:.6;cursor:wait}
+.map-wrap{min-height:520px}
+#map{height:100%;min-height:520px;border-radius:14px;border:1px solid #334155}
+#result{margin-top:14px;line-height:1.5}
+#result .ok{color:#4ade80}
+#result .bad{color:#fbbf24}
+#result .err{color:#f87171}
+.about{padding:0 28px 32px;max-width:900px;color:#cbd5e1;line-height:1.6}
+.about .warn{color:#fbbf24}
+
+select{width:100%;padding:9px;margin-top:4px;border-radius:8px;border:1px solid #475569;background:#0f172a;color:#f1f5f9}
+#services{list-style:none;padding:0;margin:10px 0}
+#services li{padding:9px 10px;border:1px solid #334155;border-radius:8px;margin:6px 0;cursor:pointer;background:#0f172a}
+#services li:hover{border-color:#f59e0b}
+#services .dist{color:#94a3b8;float:right}
+
+#sos{width:100%;background:#dc2626;color:#fff;font-size:1.25rem;font-weight:700;padding:16px;border-radius:12px;border:none}
+#sos-panel{margin:12px 0;display:grid;gap:8px}
+#sos-panel[hidden]{display:none}
+a.call{display:block;text-align:center;padding:11px;border-radius:8px;background:#334155;color:#f1f5f9;text-decoration:none;border:1px solid #475569}
+input[type=text],input[type=tel]{width:100%;padding:9px;margin-top:4px;border-radius:8px;border:1px solid #475569;background:#0f172a;color:#f1f5f9}
+#contacts{list-style:none;padding:0}
+#contacts li{padding:9px 10px;border:1px solid #334155;border-radius:8px;margin:6px 0;background:#0f172a}
+#contacts a{color:#93c5fd;margin-left:10px}
