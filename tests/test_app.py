@@ -147,3 +147,38 @@ def test_pharmacy_and_phone_from_overpass():
     services = evacify.fetch_emergency_services(37.7749, -122.4194, session=Fake())
     assert services[0]["type"] == "pharmacy"
     assert services[0]["phone"] == "+1-415-555-0100"
+
+
+def test_overpass_mirror_fallback_and_query_shape():
+    calls = []
+    class Flaky:
+        def post(self, url, data=None, timeout=None, headers=None):
+            calls.append((url, data["data"], timeout, headers))
+            if len(calls) == 1:
+                raise ConnectionError("mirror at capacity")
+            if len(calls) == 2:
+                # Some mirrors return 200 + HTML error page, not JSON.
+                class HtmlResp(FakeResp):
+                    def json(self): raise ValueError("not json")
+                return HtmlResp(None)
+            return FakeResp({"elements": [
+                {"lat": 18.521, "lon": 73.857, "tags": {
+                    "amenity": "police", "name": "Pune Police Station"}}]})
+    services = evacify.fetch_emergency_services(18.5204, 73.8567, session=Flaky())
+    assert services[0]["type"] == "police"
+    assert len(calls) == 3
+    assert [c[0] for c in calls] == evacify.OVERPASS_MIRRORS[:3]
+    query = calls[0][1]
+    assert "nwr[" in query and "around:8000,18.5204,73.8567" in query
+    assert "out center tags;" in query
+    assert calls[0][3]["User-Agent"].startswith("Evacify/")
+
+
+def test_overpass_retries_once_then_gives_up():
+    calls = []
+    class Down:
+        def post(self, url, data=None, timeout=None, headers=None):
+            calls.append(url)
+            raise ConnectionError("down")
+    assert evacify.fetch_emergency_services(0, 0, session=Down()) == []
+    assert calls == evacify.OVERPASS_MIRRORS * 2  # one full retry
