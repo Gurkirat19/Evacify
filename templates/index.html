@@ -45,6 +45,14 @@
     <label>My latitude <input id="lat" type="number" step="any" value="37.7749"></label>
     <label>My longitude <input id="lon" type="number" step="any" value="-122.4194"></label>
     <button id="locate" type="button">Use my device location</button>
+    <div class="tracking">
+      <button id="track-toggle" type="button" aria-pressed="false">▶️ Track live location</button>
+      <label class="follow"><input id="follow-me" type="checkbox" checked> Follow me on map</label>
+      <div id="track-status" aria-live="polite">Live tracking is off.</div>
+      <p class="hint">🔒 Tracking stays on this device. Your coordinates are only
+      sent to this app's backend when you search nearby services or request a
+      route — there is no account and no location history is stored.</p>
+    </div>
     <label>Hazard latitude <input id="hazard_lat" type="number" step="any" value="37.7600"></label>
     <label>Hazard longitude <input id="hazard_lon" type="number" step="any" value="-122.4500"></label>
     <label>Danger radius (metres)
