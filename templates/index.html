@@ -39,11 +39,11 @@
       </select>
     </label>
     <div class="mode">
-      <button id="mode-user" class="active" type="button">📍 Set my location</button>
-      <button id="mode-hazard" type="button">🔥 Set hazard</button>
+      <button id="mode-user" class="active" type="button" aria-pressed="true">📍 Set my location</button>
+      <button id="mode-hazard" type="button" aria-pressed="false">🔥 Set hazard</button>
     </div>
-    <label>My latitude <input id="lat" type="number" step="any" value="37.7749"></label>
-    <label>My longitude <input id="lon" type="number" step="any" value="-122.4194"></label>
+    <label>My latitude <input id="lat" type="number" step="any" min="-90" max="90" placeholder="Set via device location or map click"></label>
+    <label>My longitude <input id="lon" type="number" step="any" min="-180" max="180" placeholder="Set via device location or map click"></label>
     <button id="locate" type="button">Use my device location</button>
     <div class="tracking">
       <button id="track-toggle" type="button" aria-pressed="false">▶️ Track live location</button>
@@ -53,8 +53,8 @@
       sent to this app's backend when you search nearby services or request a
       route — there is no account and no location history is stored.</p>
     </div>
-    <label>Hazard latitude <input id="hazard_lat" type="number" step="any" value="37.7600"></label>
-    <label>Hazard longitude <input id="hazard_lon" type="number" step="any" value="-122.4500"></label>
+    <label>Hazard latitude <input id="hazard_lat" type="number" step="any" min="-90" max="90" placeholder="Click map in hazard mode"></label>
+    <label>Hazard longitude <input id="hazard_lon" type="number" step="any" min="-180" max="180" placeholder="Click map in hazard mode"></label>
     <label>Danger radius (metres)
       <input id="radius_m" type="range" min="100" max="5000" step="100" value="1000">
       <span id="radius_val">1000 m</span>
@@ -80,7 +80,7 @@
     <button id="contact-add" type="button">Add contact</button>
     <ul id="contacts"></ul>
   </section>
-  <section class="map-wrap"><div id="map"></div></section>
+  <section class="map-wrap"><div id="map" role="application" aria-label="Map. Click to set your location or the hazard, depending on the selected mode."></div></section>
 </main>
 <section class="about">
   <h2>About</h2>
