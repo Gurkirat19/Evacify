@@ -64,6 +64,15 @@
     <h2>Nearest emergency services</h2>
     <button id="services-btn" type="button">🚑 Find fire / police / hospitals near me</button>
     <ul id="services"></ul>
+    <h2>🛰️ Live disasters &amp; climate</h2>
+    <p class="hint">Near-real-time events from USGS (earthquakes), NASA EONET
+    (wildfires, storms, floods, volcanoes) and GDACS alerts. Not an official
+    warning system — check IMD / local authorities for official alerts.</p>
+    <div id="weather" aria-live="polite">🌦️ Local weather loads with your location…</div>
+    <label class="follow"><input id="disasters-toggle" type="checkbox" checked> Show disaster markers on map</label>
+    <button id="disasters-btn" type="button">🔄 Refresh live disasters</button>
+    <div id="disasters-updated" class="hint" aria-live="polite"></div>
+    <ul id="disasters"></ul>
     <h2>Emergency contacts</h2>
     <p class="hint">Stored only in this browser (localStorage) — never sent to a server.</p>
     <label>Name <input id="contact-name" type="text" placeholder="e.g. Mom"></label>
