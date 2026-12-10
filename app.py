@@ -20,7 +20,21 @@ OSRM_BASE = os.getenv("OSRM_BASE", "https://router.project-osrm.org")
 EARTH_R = 6_371_000.0
 CANDIDATE_BEARINGS = list(range(0, 360, 30))       # 12 directions
 CANDIDATE_DISTANCES_M = [3000, 5000, 8000]         # from hazard centre
-OVERPASS_URL = os.getenv("OVERPASS_URL", "https://overpass-api.de/api/interpreter")
+# Ordered by observed reliability (2026-12-10 live probe, Pune): maps.mail.ru
+# answered in ~10s while overpass-api.de was at capacity (502) or queued
+# ~35-44s, and kumi/private.coffee returned HTML runtime errors. All are
+# tried sequentially, then the whole list is retried once.
+OVERPASS_MIRRORS = [
+    "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+    "https://overpass-api.de/api/interpreter",
+    "https://overpass.private.coffee/api/interpreter",
+    "https://overpass.kumi.systems/api/interpreter",
+]
+if os.getenv("OVERPASS_URL"):
+    OVERPASS_MIRRORS.insert(0, os.environ["OVERPASS_URL"])
+OVERPASS_TIMEOUT = (3.05, 20)  # (connect, read) seconds per mirror
+OVERPASS_HEADERS = {"User-Agent": "Evacify/1.0 (safety app; "
+                                  "github.com/Gurkirat19/Evacify)"}
 HAZARD_TYPES = {
     "wildfire": {"label": "Wildfire", "icon": "🔥", "default_radius_m": 1000},
     "flood": {"label": "Flood", "icon": "🌊", "default_radius_m": 500},
@@ -150,32 +164,46 @@ def find_safe_route(lat, lon, hazard_lat, hazard_lon, radius_m, session=None):
     return best[1] if best else None
 
 
-def fetch_emergency_services(lat, lon, radius_m=10000, session=None, limit=15):
-    """Nearest fire/police/hospital from OSM Overpass. [] on any failure."""
+def _overpass_query(lat, lon, radius_m):
+    amenities = "|".join(FACILITY_AMENITIES)
+    return (f'[out:json][timeout:18];'
+            f'nwr["amenity"~"^({amenities})$"]'
+            f'(around:{radius_m},{lat},{lon});'
+            f'out center tags;')
+
+
+def _fetch_overpass_elements(query, session=None):
+    """Try each mirror sequentially, retry the list once. None on failure.
+
+    Some mirrors return HTTP 200 with an HTML error page, so a response only
+    counts if it parses as JSON with an elements list.
+    """
+    poster = (session or requests).post
+    for _attempt in range(2):
+        for url in OVERPASS_MIRRORS:
+            try:
+                resp = poster(url, data={"data": query},
+                              timeout=OVERPASS_TIMEOUT,
+                              headers=OVERPASS_HEADERS)
+                resp.raise_for_status()
+                elements = resp.json().get("elements")
+                if isinstance(elements, list):
+                    return elements
+            except Exception:
+                continue
+    return None
+
+
+def fetch_emergency_services(lat, lon, radius_m=8000, session=None, limit=15):
+    """Nearest fire/police/hospital/pharmacy from OSM. [] on any failure."""
     key = (round(lat, 3), round(lon, 3), radius_m)
     if session is None and key in _services_cache:
         return _services_cache[key]
-    amenities = "|".join(FACILITY_AMENITIES)
-    query = (f'[out:json][timeout:20];'
-             f'(node["amenity"~"^({amenities})$"](around:{radius_m},{lat},{lon});'
-             f'way["amenity"~"^({amenities})$"](around:{radius_m},{lat},{lon}););'
-             f'out center tags;')
-    elements = None
-    urls = [OVERPASS_URL] if session else [
-        OVERPASS_URL, "https://overpass.kumi.systems/api/interpreter"]
-    for url in urls:
-        try:
-            resp = (session or requests).post(
-                url, data={"data": query}, timeout=20,
-                headers={"User-Agent": "Evacify/1.0 (safety demo)"})
-            resp.raise_for_status()
-            elements = resp.json().get("elements", [])
-            break
-        except Exception:
-            continue
+    elements = _fetch_overpass_elements(_overpass_query(lat, lon, radius_m),
+                                        session=session)
     if elements is None:
         return []
-    services = []
+    services, seen = [], set()
     for el in elements:
         tags = el.get("tags", {})
         amenity = tags.get("amenity")
@@ -185,8 +213,13 @@ def fetch_emergency_services(lat, lon, radius_m=10000, session=None, limit=15):
         s_lon = el.get("lon", (el.get("center") or {}).get("lon"))
         if s_lat is None or s_lon is None:
             continue
+        name = tags.get("name") or amenity.replace("_", " ").title()
+        dedupe = (amenity, name.lower(), round(s_lat, 4), round(s_lon, 4))
+        if dedupe in seen:
+            continue
+        seen.add(dedupe)
         services.append({
-            "name": tags.get("name") or amenity.replace("_", " ").title(),
+            "name": name,
             "type": amenity, "icon": FACILITY_AMENITIES[amenity],
             "lat": s_lat, "lon": s_lon,
             "distance_m": round(haversine_m(lat, lon, s_lat, s_lon)),
@@ -194,7 +227,7 @@ def fetch_emergency_services(lat, lon, radius_m=10000, session=None, limit=15):
         })
     services.sort(key=lambda s: s["distance_m"])
     services = services[:limit]
-    if session is None:
+    if session is None and services:
         _services_cache[key] = services
     return services
 

@@ -66,10 +66,13 @@ backend when you search nearby services or request a route.
 
 "Find fire / police / hospitals near me" queries the OpenStreetMap
 **Overpass API** server-side (`amenity=fire_station|police|hospital|pharmacy` within
-10 km), returns facilities sorted by haversine distance, and plots them on
+8 km, single `nwr` query with `out center tags`), returns facilities sorted by haversine distance, and plots them on
 the map. Clicking a facility (list or marker) routes you to it with the
-same danger-radius safety check as the main route. Results are cached per
-rounded location; if Overpass is slow or down, the UI shows a graceful
+same danger-radius safety check as the main route. Four Overpass mirrors (maps.mail.ru, overpass-api.de,
+overpass.private.coffee, overpass.kumi.systems) are tried sequentially
+with a 20s read timeout each and one full retry, since individual mirrors
+are often at capacity; HTML error pages are rejected. Results are cached
+per rounded location; if all mirrors are down, the UI shows a graceful
 "unavailable" message instead of breaking.
 
 ## API
