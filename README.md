@@ -9,7 +9,8 @@ danger zone (verifying the route stays outside the danger radius), and
 gives one-tap ways to call for help and share your location.
 
 **Stack:** Python · Flask · Leaflet · OpenStreetMap · OSRM routing API ·
-Overpass API (OSM geospatial queries) ·
+Overpass API (OSM geospatial queries) · USGS / NASA EONET / GDACS
+live disaster feeds · Open-Meteo weather ·
 HTML/CSS/JavaScript
 
 ## How it works
@@ -75,9 +76,45 @@ are often at capacity; HTML error pages are rejected. Results are cached
 per rounded location; if all mirrors are down, the UI shows a graceful
 "unavailable" message instead of breaking.
 
+## Live disasters & climate
+
+The **🛰️ Live disasters & climate** panel shows near-real-time natural
+events worldwide — satellite/agency-fed, no API keys:
+
+- **USGS** earthquake GeoJSON feed (M4.5+, past day)
+- **NASA EONET** open events (wildfires, severe storms/cyclones, floods,
+  volcanoes, drought, landslides…) — latest known position per event
+- **GDACS** RSS alerts (earthquakes, cyclones, floods, volcanoes, drought,
+  forest fires, tsunamis) with Green/Orange/Red alert severity
+
+Backend `GET /api/disasters` normalizes all three to
+`{id, type, title, lat, lon, time, severity, magnitude, source, url}`,
+caches for ~10 minutes, and each feed fails independently (per-source
+status is returned and shown in the UI). With `?lat&lon` events are
+sorted nearest-first with distances (cap 100); otherwise most recent
+first. The map layer can be toggled; markers are icon-coded by type with
+popups (severity, time, source link), and clicking an event (list or
+popup action) sets it as the hazard so you can immediately find a safe
+route away or the nearest safe places. The panel auto-refreshes every
+10 minutes and shows a last-updated timestamp.
+
+**Local weather** (`GET /api/weather?lat&lon`, Open-Meteo, no key,
+10-min cache): temperature, humidity, precipitation, wind + gusts, and a
+WMO weather-code label for your location.
+
+**Honest limits:** this is an information layer, **not an official
+warning system**. Feeds can lag, miss events, or report approximate
+positions; EONET includes prescribed/controlled fires; GDACS drought
+events can be months old. For official alerts and instructions always
+check **IMD (India Meteorological Department)**, your state disaster
+management authority, and local authorities — and call **112** in an
+emergency.
+
 ## API
 
 - `GET /api/health` → `{"ok": true, ...}`
+- `GET /api/disasters[?lat&lon]` → live USGS+EONET+GDACS events (10-min cache)
+- `GET /api/weather?lat&lon` → Open-Meteo current conditions
 - `GET /api/categories` → safety categories, default radii, facility priority
 - `GET /api/hazard-types` → hazard types with default radii
 - `POST /api/emergency-services` `{lat, lon}` → nearest facilities

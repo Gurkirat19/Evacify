@@ -10,6 +10,10 @@ returned with an explicit warning flag.
 """
 import math
 import os
+import time
+import xml.etree.ElementTree as ET
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 
 import requests
 from flask import Flask, jsonify, render_template, request
@@ -248,6 +252,183 @@ def route_to_facility(lat, lon, dest_lat, dest_lon,
                 "Consider a facility in another direction.")}
 
 
+# --- Live disaster / climate intelligence (no API keys) ---
+# Sources: USGS earthquake GeoJSON, NASA EONET open events, GDACS RSS.
+# Each source fails independently; results are cached ~10 minutes.
+USGS_FEED = os.getenv("USGS_FEED", "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_day.geojson")
+EONET_FEED = os.getenv("EONET_FEED", "https://eonet.gsfc.nasa.gov/api/v3/events?status=open&limit=100")
+GDACS_FEED = os.getenv("GDACS_FEED", "https://www.gdacs.org/xml/rss.xml")
+OPEN_METEO = os.getenv("OPEN_METEO", "https://api.open-meteo.com/v1/forecast")
+FEED_HEADERS = {"User-Agent": "Evacify/1.0 (safety app; github.com/Gurkirat19/Evacify)"}
+DISASTER_CACHE_TTL_S = 600
+_disaster_cache = {"at": 0.0, "events": None, "sources": {}}
+_weather_cache = {}
+EONET_TYPES = {"wildfires": "wildfire", "floods": "flood", "severeStorms": "storm",
+               "volcanoes": "volcano", "earthquakes": "earthquake",
+               "drought": "drought", "landslides": "landslide",
+               "seaLakeIce": "ice", "snow": "snow", "tempExtremes": "heat",
+               "dustHaze": "dust", "manmade": "manmade", "waterColor": "water"}
+GDACS_TYPES = {"EQ": "earthquake", "TC": "storm", "FL": "flood", "VO": "volcano",
+               "DR": "drought", "WF": "wildfire", "TS": "tsunami"}
+WEATHER_CODES = {0: "Clear sky", 1: "Mainly clear", 2: "Partly cloudy", 3: "Overcast",
+                 45: "Fog", 48: "Rime fog", 51: "Light drizzle", 53: "Drizzle",
+                 55: "Dense drizzle", 56: "Freezing drizzle", 57: "Freezing drizzle",
+                 61: "Light rain", 63: "Rain", 65: "Heavy rain",
+                 66: "Freezing rain", 67: "Freezing rain", 71: "Light snow",
+                 73: "Snow", 75: "Heavy snow", 77: "Snow grains",
+                 80: "Light showers", 81: "Showers", 82: "Violent showers",
+                 85: "Snow showers", 86: "Snow showers", 95: "Thunderstorm",
+                 96: "Thunderstorm with hail", 99: "Thunderstorm with hail"}
+
+
+def _iso(ts):
+    return datetime.fromtimestamp(ts, timezone.utc).isoformat().replace("+00:00", "Z")
+
+
+def parse_usgs(data):
+    events = []
+    for f in data.get("features", []):
+        props, geom = f.get("properties") or {}, f.get("geometry") or {}
+        coords = geom.get("coordinates") or []
+        if len(coords) < 2:
+            continue
+        mag = props.get("mag")
+        events.append({
+            "id": "usgs-" + str(f.get("id", "")),
+            "type": "earthquake",
+            "title": props.get("title") or props.get("place") or "Earthquake",
+            "lat": coords[1], "lon": coords[0],
+            "time": _iso(props["time"] / 1000) if props.get("time") else None,
+            "severity": f"M{mag}" if mag is not None else None,
+            "magnitude": mag,
+            "source": "USGS", "url": props.get("url"),
+        })
+    return events
+
+
+def parse_eonet(data):
+    events = []
+    for e in data.get("events", []):
+        geoms = [g for g in e.get("geometry", []) if g.get("coordinates")]
+        if not geoms:
+            continue
+        g = max(geoms, key=lambda x: x.get("date") or "")  # latest position
+        coords = g["coordinates"]
+        # Polygon geometries nest coordinates; take first point.
+        while isinstance(coords, list) and coords and isinstance(coords[0], list):
+            coords = coords[0]
+        if len(coords) < 2:
+            continue
+        cat = (e.get("categories") or [{}])[0].get("id", "")
+        mag_v, mag_u = g.get("magnitudeValue"), g.get("magnitudeUnit")
+        events.append({
+            "id": "eonet-" + str(e.get("id", "")),
+            "type": EONET_TYPES.get(cat, "generic"),
+            "title": e.get("title") or "Natural event",
+            "lat": coords[1], "lon": coords[0],
+            "time": g.get("date"),
+            "severity": f"{mag_v:g} {mag_u}" if isinstance(mag_v, (int, float)) and mag_u else None,
+            "magnitude": mag_v if isinstance(mag_v, (int, float)) else None,
+            "source": "NASA EONET",
+            "url": (e.get("sources") or [{}])[0].get("url") or e.get("link"),
+        })
+    return events
+
+
+def parse_gdacs(xml_text):
+    ns = {"gdacs": "http://www.gdacs.org",
+          "georss": "http://www.georss.org/georss"}
+    events = []
+    root = ET.fromstring(xml_text)
+    for item in root.findall(".//item"):
+        def txt(path):
+            el = item.find(path, ns)
+            return el.text.strip() if el is not None and el.text else None
+        point = txt("georss:point")
+        if not point:
+            continue
+        try:
+            lat_s, lon_s = point.split()
+            lat, lon = float(lat_s), float(lon_s)
+        except ValueError:
+            continue
+        when = txt("gdacs:fromdate") or txt("pubDate")
+        try:
+            when_iso = parsedate_to_datetime(when).astimezone(timezone.utc).isoformat().replace("+00:00", "Z") if when else None
+        except Exception:
+            when_iso = None
+        alert = txt("gdacs:alertlevel")
+        events.append({
+            "id": "gdacs-" + (txt("guid") or txt("gdacs:eventid") or ""),
+            "type": GDACS_TYPES.get(txt("gdacs:eventtype") or "", "generic"),
+            "title": txt("title") or "Disaster alert",
+            "lat": lat, "lon": lon, "time": when_iso,
+            "severity": txt("gdacs:severity") or (f"{alert} alert" if alert else None),
+            "magnitude": None,
+            "source": "GDACS", "url": txt("link"),
+        })
+    return events
+
+
+def fetch_disasters(session=None, now=None):
+    """Merged live events; each feed fails independently. Cached 10 min
+    (cache bypassed when a session is injected, e.g. in tests)."""
+    now = time.time() if now is None else now
+    if session is None and _disaster_cache["events"] is not None and \
+            now - _disaster_cache["at"] < DISASTER_CACHE_TTL_S:
+        return _disaster_cache["events"], _disaster_cache["sources"], _disaster_cache["at"]
+    getter = (session or requests).get
+    events, sources = [], {}
+    for name, url, parser, is_xml in [
+            ("USGS", USGS_FEED, parse_usgs, False),
+            ("NASA EONET", EONET_FEED, parse_eonet, False),
+            ("GDACS", GDACS_FEED, parse_gdacs, True)]:
+        try:
+            resp = getter(url, timeout=20, headers=FEED_HEADERS)
+            resp.raise_for_status()
+            parsed = parser(resp.text if is_xml else resp.json())
+            events.extend(parsed)
+            sources[name] = {"ok": True, "count": len(parsed)}
+        except Exception:
+            sources[name] = {"ok": False, "count": 0}
+    if session is None and events:
+        _disaster_cache.update(at=now, events=events, sources=sources)
+    return events, sources, now
+
+
+def fetch_weather(lat, lon, session=None, now=None):
+    """Open-Meteo current conditions; None on failure. Cached 10 min."""
+    now = time.time() if now is None else now
+    key = (round(lat, 2), round(lon, 2))
+    if session is None and key in _weather_cache and now - _weather_cache[key][0] < DISASTER_CACHE_TTL_S:
+        return _weather_cache[key][1]
+    getter = (session or requests).get
+    try:
+        resp = getter(OPEN_METEO, params={
+            "latitude": lat, "longitude": lon,
+            "current": "temperature_2m,relative_humidity_2m,precipitation,"
+                       "weather_code,wind_speed_10m,wind_gusts_10m"},
+            timeout=15, headers=FEED_HEADERS)
+        resp.raise_for_status()
+        cur = resp.json().get("current") or {}
+    except Exception:
+        return None
+    code = cur.get("weather_code")
+    weather = {
+        "temperature_c": cur.get("temperature_2m"),
+        "humidity_pct": cur.get("relative_humidity_2m"),
+        "precipitation_mm": cur.get("precipitation"),
+        "wind_kmh": cur.get("wind_speed_10m"),
+        "wind_gusts_kmh": cur.get("wind_gusts_10m"),
+        "weather_code": code,
+        "label": WEATHER_CODES.get(code, "Unknown conditions"),
+        "time": cur.get("time"), "source": "Open-Meteo",
+    }
+    if session is None:
+        _weather_cache[key] = (now, weather)
+    return weather
+
+
 def _valid_coord(v, lo, hi):
     return isinstance(v, (int, float)) and not isinstance(v, bool) and lo <= v <= hi
 
@@ -336,6 +517,40 @@ def route_facility():
     result["distance_m"] = round(result["distance_m"])
     result["duration_s"] = round(result["duration_s"])
     return jsonify(result)
+
+
+@app.route("/api/disasters")
+def disasters():
+    lat = request.args.get("lat", type=float)
+    lon = request.args.get("lon", type=float)
+    if (lat is None) != (lon is None) or (lat is not None and not (
+            _valid_coord(lat, -90, 90) and _valid_coord(lon, -180, 180))):
+        return jsonify({"error": "Provide both valid lat and lon, or neither."}), 400
+    events, sources, fetched_at = fetch_disasters()
+    events = [dict(e) for e in events]
+    if lat is not None:
+        for e in events:
+            e["distance_m"] = round(haversine_m(lat, lon, e["lat"], e["lon"]))
+        events.sort(key=lambda e: e["distance_m"])
+    else:
+        events.sort(key=lambda e: e.get("time") or "", reverse=True)
+    return jsonify({"events": events[:100], "sources": sources,
+                    "updated_at": _iso(fetched_at),
+                    "message": None if events else
+                    "Live disaster feeds are temporarily unavailable."})
+
+
+@app.route("/api/weather")
+def weather():
+    lat = request.args.get("lat", type=float)
+    lon = request.args.get("lon", type=float)
+    if not (_valid_coord(lat, -90, 90) and _valid_coord(lon, -180, 180)):
+        return jsonify({"error": "Provide valid lat and lon."}), 400
+    result = fetch_weather(float(lat), float(lon))
+    if result is None:
+        return jsonify({"weather": None,
+                        "message": "Weather service temporarily unavailable."})
+    return jsonify({"weather": result, "message": None})
 
 
 if __name__ == "__main__":
