@@ -1,21 +1,222 @@
-#********************************
-from flask import Flask, request, jsonify, render_template
-import osmnx as ox
-import networkx as nx
+"""Evacify — evacuation safe-route finder for all hazard types
+(wildfire, flood, earthquake, chemical/gas leak, storm, generic).
+
+Flask backend + Leaflet/OpenStreetMap frontend. Routing uses the public
+OSRM demo server; no API keys required. A safe destination is searched over
+multiple candidate bearings/distances away from the hazard, and each
+candidate route's geometry is checked so its points stay outside the
+danger radius. If no fully-safe route exists, the best-effort route is
+returned with an explicit warning flag.
+"""
 import math
+import os
+
+import requests
+from flask import Flask, jsonify, render_template, request
 
 app = Flask(__name__)
 
+OSRM_BASE = os.getenv("OSRM_BASE", "https://router.project-osrm.org")
+EARTH_R = 6_371_000.0
+CANDIDATE_BEARINGS = list(range(0, 360, 30))       # 12 directions
+CANDIDATE_DISTANCES_M = [3000, 5000, 8000]         # from hazard centre
+OVERPASS_URL = os.getenv("OVERPASS_URL", "https://overpass-api.de/api/interpreter")
+HAZARD_TYPES = {
+    "wildfire": {"label": "Wildfire", "icon": "🔥", "default_radius_m": 1000},
+    "flood": {"label": "Flood", "icon": "🌊", "default_radius_m": 500},
+    "earthquake": {"label": "Earthquake", "icon": "🌍", "default_radius_m": 300},
+    "chemical": {"label": "Chemical / gas leak", "icon": "☣️", "default_radius_m": 800},
+    "storm": {"label": "Storm", "icon": "⛈️", "default_radius_m": 2000},
+    "generic": {"label": "Danger zone", "icon": "⚠️", "default_radius_m": 1000},
+}
+FACILITY_AMENITIES = {"fire_station": "🚒", "police": "🚓", "hospital": "🏥", "pharmacy": "💊"}
+_services_cache = {}
+# Safety categories: hazard avoidance + help-seeking. facility_priority
+# orders which safe place type is suggested first for that situation.
+CATEGORIES = {
+    "women_safety": {"label": "Women safety / feeling unsafe", "icon": "🛡️",
+                     "default_radius_m": 300, "facility_priority": ["police", "hospital", "pharmacy"]},
+    "medical": {"label": "Medical emergency", "icon": "🚑",
+                "default_radius_m": 200, "facility_priority": ["hospital", "pharmacy", "police"]},
+    "accident": {"label": "Accident", "icon": "🚗",
+                 "default_radius_m": 200, "facility_priority": ["hospital", "police", "fire_station"]},
+    "lost": {"label": "Lost / stranded", "icon": "🧭",
+             "default_radius_m": 200, "facility_priority": ["police", "pharmacy", "hospital"]},
+    "wildfire": {"label": "Fire / wildfire", "icon": "🔥",
+                 "default_radius_m": 1000, "facility_priority": ["fire_station", "hospital", "police"]},
+    "flood": {"label": "Flood", "icon": "🌊",
+              "default_radius_m": 500, "facility_priority": ["police", "hospital", "fire_station"]},
+    "earthquake": {"label": "Earthquake", "icon": "🌍",
+                   "default_radius_m": 300, "facility_priority": ["hospital", "fire_station", "police"]},
+    "chemical": {"label": "Gas / chemical leak", "icon": "☣️",
+                 "default_radius_m": 800, "facility_priority": ["fire_station", "hospital", "police"]},
+    "storm": {"label": "Storm", "icon": "⛈️",
+              "default_radius_m": 2000, "facility_priority": ["police", "hospital", "fire_station"]},
+    "generic": {"label": "Generic danger", "icon": "⚠️",
+                "default_radius_m": 1000, "facility_priority": ["police", "hospital", "fire_station"]},
+}
 
 
-WILDFIRE_LAT = 37.76
-WILDFIRE_LON = -122.45
-DANGER_RADIUS = 500
-NETWORK_DIST = 10000
+def haversine_m(lat1, lon1, lat2, lon2):
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dp = math.radians(lat2 - lat1)
+    dl = math.radians(lon2 - lon1)
+    a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+    return 2 * EARTH_R * math.asin(math.sqrt(a))
 
 
-def distance_m(lat1, lon1, lat2, lon2):
-    return ox.distance.great_circle(lat1, lon1, lat2, lon2)
+def destination_point(lat, lon, bearing_deg, distance_m):
+    """Point reached travelling distance_m from (lat, lon) along bearing."""
+    d = distance_m / EARTH_R
+    b = math.radians(bearing_deg)
+    p1, l1 = math.radians(lat), math.radians(lon)
+    p2 = math.asin(math.sin(p1) * math.cos(d) + math.cos(p1) * math.sin(d) * math.cos(b))
+    l2 = l1 + math.atan2(math.sin(b) * math.sin(d) * math.cos(p1),
+                         math.cos(d) - math.sin(p1) * math.sin(p2))
+    return math.degrees(p2), (math.degrees(l2) + 540) % 360 - 180
+
+
+def bearing_deg(lat1, lon1, lat2, lon2):
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dl = math.radians(lon2 - lon1)
+    x = math.sin(dl) * math.cos(p2)
+    y = math.cos(p1) * math.sin(p2) - math.sin(p1) * math.cos(p2) * math.cos(dl)
+    return (math.degrees(math.atan2(x, y)) + 360) % 360
+
+
+def fetch_osrm_route(start_lat, start_lon, end_lat, end_lon, session=None):
+    """Driving route from OSRM. Returns dict or None if no route."""
+    url = (f"{OSRM_BASE}/route/v1/driving/"
+           f"{start_lon},{start_lat};{end_lon},{end_lat}")
+    getter = (session or requests).get
+    resp = getter(url, params={"overview": "full", "geometries": "geojson"},
+                  timeout=15)
+    resp.raise_for_status()
+    data = resp.json()
+    if data.get("code") != "Ok" or not data.get("routes"):
+        return None
+    route = data["routes"][0]
+    coords = route["geometry"]["coordinates"]  # [lon, lat] pairs
+    return {
+        "coordinates": [[c[1], c[0]] for c in coords],  # [lat, lon] for Leaflet
+        "distance_m": route["distance"],
+        "duration_s": route["duration"],
+    }
+
+
+def route_min_hazard_distance_m(coordinates, hazard_lat, hazard_lon):
+    return min(haversine_m(lat, lon, hazard_lat, hazard_lon)
+               for lat, lon in coordinates)
+
+
+def find_safe_route(lat, lon, hazard_lat, hazard_lon, radius_m, session=None):
+    """Search candidate safe destinations; return best route dict or None."""
+    away = bearing_deg(hazard_lat, hazard_lon, lat, lon)
+    bearings = sorted(CANDIDATE_BEARINGS,
+                      key=lambda b: min(abs(b - away), 360 - abs(b - away)))
+    best = None
+    for dist in CANDIDATE_DISTANCES_M:
+        if dist <= radius_m:
+            continue
+        for b in bearings:
+            d_lat, d_lon = destination_point(hazard_lat, hazard_lon, b, dist)
+            if haversine_m(lat, lon, d_lat, d_lon) < 1500:
+                continue  # destination must actually move the user away
+            try:
+                route = fetch_osrm_route(lat, lon, d_lat, d_lon, session=session)
+            except requests.RequestException:
+                continue
+            if not route or not route["coordinates"]:
+                continue
+            min_d = route_min_hazard_distance_m(
+                route["coordinates"], hazard_lat, hazard_lon)
+            is_safe = min_d >= radius_m
+            payload = {
+                **route,
+                "destination": {"lat": d_lat, "lon": d_lon},
+                "min_distance_to_hazard_m": round(min_d),
+                "safe": is_safe,
+                "warning": None if is_safe else (
+                    "Best-effort route: it passes within the danger radius. "
+                    "Follow official evacuation guidance."),
+            }
+            key = (is_safe, min_d if not is_safe else 0, -route["distance_m"])
+            if best is None or key > best[0]:
+                best = (key, payload)
+            if is_safe and best[1]["distance_m"] <= dist * 1.5:
+                return best[1]
+        if best and best[1]["safe"]:
+            return best[1]
+    return best[1] if best else None
+
+
+def fetch_emergency_services(lat, lon, radius_m=10000, session=None, limit=15):
+    """Nearest fire/police/hospital from OSM Overpass. [] on any failure."""
+    key = (round(lat, 3), round(lon, 3), radius_m)
+    if session is None and key in _services_cache:
+        return _services_cache[key]
+    amenities = "|".join(FACILITY_AMENITIES)
+    query = (f'[out:json][timeout:20];'
+             f'(node["amenity"~"^({amenities})$"](around:{radius_m},{lat},{lon});'
+             f'way["amenity"~"^({amenities})$"](around:{radius_m},{lat},{lon}););'
+             f'out center tags;')
+    elements = None
+    urls = [OVERPASS_URL] if session else [
+        OVERPASS_URL, "https://overpass.kumi.systems/api/interpreter"]
+    for url in urls:
+        try:
+            resp = (session or requests).post(
+                url, data={"data": query}, timeout=20,
+                headers={"User-Agent": "Evacify/1.0 (safety demo)"})
+            resp.raise_for_status()
+            elements = resp.json().get("elements", [])
+            break
+        except Exception:
+            continue
+    if elements is None:
+        return []
+    services = []
+    for el in elements:
+        tags = el.get("tags", {})
+        amenity = tags.get("amenity")
+        if amenity not in FACILITY_AMENITIES:
+            continue
+        s_lat = el.get("lat", (el.get("center") or {}).get("lat"))
+        s_lon = el.get("lon", (el.get("center") or {}).get("lon"))
+        if s_lat is None or s_lon is None:
+            continue
+        services.append({
+            "name": tags.get("name") or amenity.replace("_", " ").title(),
+            "type": amenity, "icon": FACILITY_AMENITIES[amenity],
+            "lat": s_lat, "lon": s_lon,
+            "distance_m": round(haversine_m(lat, lon, s_lat, s_lon)),
+            "phone": tags.get("phone") or tags.get("contact:phone"),
+        })
+    services.sort(key=lambda s: s["distance_m"])
+    services = services[:limit]
+    if session is None:
+        _services_cache[key] = services
+    return services
+
+
+def route_to_facility(lat, lon, dest_lat, dest_lon,
+                      hazard_lat, hazard_lon, radius_m, session=None):
+    """Route to a chosen facility, safety-checked against the hazard."""
+    route = fetch_osrm_route(lat, lon, dest_lat, dest_lon, session=session)
+    if not route or not route["coordinates"]:
+        return None
+    min_d = route_min_hazard_distance_m(route["coordinates"],
+                                        hazard_lat, hazard_lon)
+    is_safe = min_d >= radius_m
+    return {**route, "destination": {"lat": dest_lat, "lon": dest_lon},
+            "min_distance_to_hazard_m": round(min_d), "safe": is_safe,
+            "warning": None if is_safe else (
+                "Route to this facility passes within the danger radius. "
+                "Consider a facility in another direction.")}
+
+
+def _valid_coord(v, lo, hi):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and lo <= v <= hi
 
 
 @app.route("/")
@@ -23,66 +224,86 @@ def index():
     return render_template("index.html")
 
 
-@app.route("/safe-route", methods=["POST"])
+@app.route("/api/health")
+def health():
+    return jsonify({"ok": True, "service": "evacify", "routing": "osrm"})
+
+
+@app.route("/api/safe-route", methods=["POST"])
 def safe_route():
-    data = request.get_json()
+    data = request.get_json(silent=True) or {}
+    lat, lon = data.get("lat"), data.get("lon")
+    h_lat, h_lon = data.get("hazard_lat"), data.get("hazard_lon")
+    hazard_type = data.get("category") or data.get("hazard_type", "generic")
+    if hazard_type in CATEGORIES and hazard_type not in HAZARD_TYPES:
+        hazard_type = "generic"  # help-seeking category: generic danger zone
+    if hazard_type not in HAZARD_TYPES:
+        return jsonify({"error": "Unknown hazard_type."}), 400
+    radius = data.get("radius_m", HAZARD_TYPES[hazard_type]["default_radius_m"])
+    if not (_valid_coord(lat, -90, 90) and _valid_coord(lon, -180, 180)):
+        return jsonify({"error": "Invalid user location (lat/lon)."}), 400
+    if not (_valid_coord(h_lat, -90, 90) and _valid_coord(h_lon, -180, 180)):
+        return jsonify({"error": "Invalid hazard location (hazard_lat/hazard_lon)."}), 400
+    if not (isinstance(radius, (int, float)) and 100 <= radius <= 10000):
+        return jsonify({"error": "radius_m must be between 100 and 10000."}), 400
     try:
-        user_lat = float(data.get("lat"))
-        user_lon = float(data.get("lon"))
-    except (TypeError, ValueError):
-        return jsonify({"error": "Missing or invalid user location"}), 400
+        result = find_safe_route(float(lat), float(lon), float(h_lat),
+                                 float(h_lon), float(radius))
+    except Exception:
+        return jsonify({"error": "Routing service unavailable. Try again."}), 502
+    if result is None:
+        return jsonify({"error": "No route found to a safe destination."}), 404
+    result["hazard_type"] = hazard_type
+    result["distance_m"] = round(result["distance_m"])
+    result["duration_s"] = round(result["duration_s"])
+    return jsonify(result)
 
+
+@app.route("/api/hazard-types")
+def hazard_types():
+    return jsonify(HAZARD_TYPES)
+
+
+@app.route("/api/categories")
+def categories():
+    return jsonify(CATEGORIES)
+
+
+@app.route("/api/emergency-services", methods=["POST"])
+def emergency_services():
+    data = request.get_json(silent=True) or {}
+    lat, lon = data.get("lat"), data.get("lon")
+    if not (_valid_coord(lat, -90, 90) and _valid_coord(lon, -180, 180)):
+        return jsonify({"error": "Invalid location (lat/lon)."}), 400
+    services = fetch_emergency_services(float(lat), float(lon))
+    return jsonify({"services": services,
+                    "message": None if services else
+                    "No emergency services found nearby, or the OpenStreetMap "
+                    "directory is temporarily unavailable."})
+
+
+@app.route("/api/route-to-facility", methods=["POST"])
+def route_facility():
+    data = request.get_json(silent=True) or {}
+    fields = ["lat", "lon", "dest_lat", "dest_lon", "hazard_lat", "hazard_lon"]
+    if not all(isinstance(data.get(f), (int, float)) for f in fields):
+        return jsonify({"error": "Missing coordinates."}), 400
+    radius = data.get("radius_m", 1000)
+    if not (isinstance(radius, (int, float)) and 100 <= radius <= 10000):
+        return jsonify({"error": "radius_m must be between 100 and 10000."}), 400
     try:
-        graph = ox.graph_from_point((user_lat, user_lon), dist=NETWORK_DIST, network_type='drive')
-    except Exception as e:
-        return jsonify({"error": f"Graph creation error: {e}"}), 500
+        result = route_to_facility(
+            float(data["lat"]), float(data["lon"]),
+            float(data["dest_lat"]), float(data["dest_lon"]),
+            float(data["hazard_lat"]), float(data["hazard_lon"]), float(radius))
+    except Exception:
+        return jsonify({"error": "Routing service unavailable. Try again."}), 502
+    if result is None:
+        return jsonify({"error": "No route found to that facility."}), 404
+    result["distance_m"] = round(result["distance_m"])
+    result["duration_s"] = round(result["duration_s"])
+    return jsonify(result)
 
-    # Remove dangerous nodes
-    nodes_to_remove = []
-    for n, node_data in graph.nodes(data=True):
-        node_lat = node_data.get("y")
-        node_lon = node_data.get("x")
-        if distance_m(node_lat, node_lon, WILDFIRE_LAT, WILDFIRE_LON) < DANGER_RADIUS:
-            nodes_to_remove.append(n)
-    graph.remove_nodes_from(nodes_to_remove)
 
-    try:
-        user_node = ox.nearest_nodes(graph, user_lon, user_lat)
-    except Exception as e:
-        return jsonify({"error": f"User node not found in safe graph: {e}"}), 500
-
-    # Find safe destination (farthest from wildfire)
-    safe_node = None
-    max_distance = -1
-    for n, node_data in graph.nodes(data=True):
-        node_lat = node_data.get("y")
-        node_lon = node_data.get("x")
-        d = distance_m(node_lat, node_lon, WILDFIRE_LAT, WILDFIRE_LON)
-        if d > max_distance:
-            max_distance = d
-            safe_node = n
-
-    if safe_node is None:
-        return jsonify({"error": "No safe destination found."}), 500
-
-    try:
-        route = nx.shortest_path(graph, user_node, safe_node, weight="length")
-    except Exception as e:
-        return jsonify({"error": f"No route found: {e}"}), 500
-
-    route_coords = []
-    for n in route:
-        node_data = graph.nodes[n]
-        route_coords.append([node_data["y"], node_data["x"]])
-
-    safe_dest = [graph.nodes[safe_node]["y"], graph.nodes[safe_node]["x"]]
-
-    return jsonify({
-        "route": route_coords,
-        "safe_destination": safe_dest,
-        "wildfire": [WILDFIRE_LAT, WILDFIRE_LON],
-        "user_location": [user_lat, user_lon]  # Include user location
-    })
-
-if __name__ == "_main_":
-    app.run(debug=True)
+if __name__ == "__main__":
+    app.run(host="0.0.0.0", port=int(os.getenv("PORT", "5000")))
