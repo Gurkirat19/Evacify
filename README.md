@@ -1,5 +1,9 @@
 # Evacify — Safety, SOS & Safe Routes for Everyone
 
+## Live demo
+
+- Live app: https://evacify.onrender.com
+
 A general **safety and help platform** for anyone who needs it:
 **women safety / feeling unsafe** 🛡️, medical emergency 🚑, accident 🚗,
 lost/stranded 🧭, and calamities — fire/wildfire 🔥, flood 🌊,
